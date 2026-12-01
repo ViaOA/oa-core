@@ -5,6 +5,7 @@ import com.viaoa.filter.OAAndFilter;
 import com.viaoa.filter.OAEqualPathFilter;
 import com.viaoa.filter.OAFilter;
 import com.viaoa.hub.Hub;
+import com.viaoa.hub.detail.HubRoot;
 import com.viaoa.hub.merge.HubMerger;
 import com.viaoa.hub.view.HubCombined;
 import com.viaoa.hub.view.HubGroupBy;
@@ -33,6 +34,7 @@ public class OAObjectModelIR<T extends OAObject> {
     protected OAObjectInfo oi;
     
     protected Hub<T> hubSelectFrom;
+    protected boolean bUseForSearch;
     
     protected boolean bAutoCreated;
     protected String extraWhere;
@@ -43,22 +45,14 @@ public class OAObjectModelIR<T extends OAObject> {
     protected Hub<?> hubAdoptWhere;
     protected String adoptWhereLinkName;
     
-    protected boolean bFiltered;
-    protected boolean bGroupBy;
-    protected boolean bRecursive;
+    protected boolean bUsesFilters;
+    protected boolean bUsesGroupBy;
+    protected boolean bUsesRecursive;
 
-    protected Hub<T> hubGroupByShare;
     protected HubGroupBy<T, ?>[] hubGroupBys;
-    protected Hub<T> hubRecursiveShare;
-    protected Hub<T> hubRecursiveRoot;
-    protected Hub<T> hubRecursiveFlat;
-    protected Hub<T> hubRecursive;
+    protected Hub<T>[] hubFiltereds;
+    protected Hub<T>[] hubRecursives;
 
-    protected Hub<T> hubFilterShare;
-    protected Hub<T>[] hubFilters;
-    
-    protected final boolean bUseForSearch;
-    
     
     protected static enum Type {
         /*
@@ -97,15 +91,14 @@ public class OAObjectModelIR<T extends OAObject> {
     public OAObjectModelIR(
         Class<T> ctype, 
         Hub<T> hubContext, Hub<T> hubChoices, 
-        final Hub<?> hubFrom, final String linkPropertyName,
-        boolean bUseForSearch
+        final Hub<?> hubFrom, final String linkPropertyName, boolean bUseForSearch
     ) {
         this.ctype = ctype;
         this.hubContext = hubContext;
         this.hubChoices = hubChoices;
         this.hubFrom = hubFrom;
         this.fromLinkProperty = linkPropertyName;
-        this.bUseForSearch =  bUseForSearch;
+        this.bUseForSearch = bUseForSearch;
         config();
     }
 
@@ -137,6 +130,21 @@ public class OAObjectModelIR<T extends OAObject> {
 
 
     protected void configType() {
+
+        if (bUseForSearch && hubContext != null) {
+            Hub<T> h = hubContext;
+            if (h.getLinkHub(true) != null || h.getMasterHub() != null) {
+                bUseForSearch = false;
+            }
+            else if (h.getSharedHub() != null) {
+                bUseForSearch = false;
+            }
+            else if (h.getSelectLink() != null) {
+                bUseForSearch = false;
+            }
+        }
+        
+        
         if (ctype == null) {
             if (hubContext != null) ctype = hubContext.getObjectClass();
             if (ctype == null) {
@@ -170,7 +178,9 @@ public class OAObjectModelIR<T extends OAObject> {
         else if (hubContext != null) {
             Class<?> cx = hubContext.getObjectClass();
             if (cx != null && !ctype.equals(cx)) {
-                throw new IllegalArgumentException("HubContext.objectClass does not match ctype");
+                if (!cx.equals(OAObject.class)) {
+                    throw new IllegalArgumentException("HubContext.objectClass does not match ctype");
+                }
             }
             Hub<?> hubMaster = hubContext.getMasterHub();
             if (hubMaster != null) {
@@ -179,7 +189,8 @@ public class OAObjectModelIR<T extends OAObject> {
                 oiFrom = oaFrom.info(hubMaster);
                 liFrom = oaFrom.internal().hubs().detail().getLinkInfoFromMasterToDetail(hubContext);
                 fromLinkProperty = liFrom.getName();
-                if (!liFrom.getToClass().equals(ctype)) {
+                if (liFrom.getToClass() == null) liFrom = null; // ex: HubGroupBy
+                else if (!liFrom.getToClass().equals(ctype)) {
                     throw new IllegalArgumentException("HubContext.objectClass does not match ctype");
                 }
             }
@@ -188,8 +199,11 @@ public class OAObjectModelIR<T extends OAObject> {
         this.oa = OARuntime.oa(ctype);
         this.oi = oa.info(ctype);
         
-        if (hubContext != null && hubContext.getObjectClass() == null) {
-            oa.internal().hubs().data().setObjectClass(hubContext, ctype);
+        if (hubContext != null) {
+            Class cx = hubContext.getObjectClass(); 
+            if (cx == null || cx.equals(OAObject.class)) {
+                oa.internal().hubs().data().setObjectClass(hubContext, ctype);
+            }
         }
         
         if (liFrom == null) {
@@ -341,11 +355,15 @@ public class OAObjectModelIR<T extends OAObject> {
 
     protected void configRecursiveAndFilters() {
         OALinkInfo liRecursive = oi.getRecursiveLinkInfo(OALinkInfo.MANY);
-        bRecursive = (liRecursive != null);
+        bUsesRecursive = (liRecursive != null);
+        
+        if (bUsesRecursive) {
+            hubRecursives = new Hub[OAObjectModel.Recursive_MaxSize];
+        }
         
         String[] ss = oi.getGroupByPaths();
-        bGroupBy = ss != null && ss.length > 0;
-        if (bGroupBy) {
+        bUsesGroupBy = ss != null && ss.length > 0;
+        if (bUsesGroupBy) {
             hubGroupBys = new HubGroupBy[ss.length];
         }
 
@@ -354,12 +372,9 @@ public class OAObjectModelIR<T extends OAObject> {
         if (oac != null) {
             cs = oac.filterClasses();
         }
-        bFiltered = cs != null && cs.length > 0;
-        if (bFiltered) {
-            hubFilters = new Hub[cs.length];
-            for (int i = 0; i < cs.length; i++) {
-                hubFilters[i] = new Hub<T>(ctype);
-            }
+        bUsesFilters = cs != null && cs.length > 0;
+        if (bUsesFilters) {
+            hubFiltereds = new Hub[cs.length];
         }
     }
 

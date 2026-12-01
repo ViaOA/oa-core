@@ -19,10 +19,7 @@ public class OAObjectSearchModelIR<T extends OAObject> {
     }
 
     protected void config() {
-
-        switch (search.type) {
-        case DefaultSearch:
-            switch (model.ir.type) {
+        switch (model.ir.type) {
             case None:
                 configTypeNone(); 
                 break;
@@ -38,49 +35,23 @@ public class OAObjectSearchModelIR<T extends OAObject> {
             case ManyPrivate:
                 configTypeManyPrivate();
                 break;
-            }
-            // adopt where
-            if (model.ir.hubAdoptWhere != null) {
-                model.ir.oa.internal().hubs().select().adoptWhereHub(search.getSearchResults(), model.ir.adoptWhereLinkName, model.ir.hubAdoptWhere);            
-            }
-            break;
-        case InnerHubContextSearch:
-            configInnerHubContextSearch();
-            break;
-        case HubContextSharedWithSearchResults:
-            configContextHubSharedWithSearchResults();
-            break;
-        }        
-        
+        }
+        // adopt where
+        if (model.ir.hubAdoptWhere != null) {
+            model.ir.oa.internal().hubs().select().adoptWhereHub(search.getSearchResults(), model.ir.adoptWhereLinkName, model.ir.hubAdoptWhere);            
+        }
         
     }
-
-    // model.hubContext.setShared(this.hubSearchResults)
-    protected void configInnerHubContextSearch() {
-        model.getContextHub().setSharedHub(search.hubSearchResults, false);
-        if (search.model.getAllowMultiSelect()) {
-            // no HubSelectLink needed, model.hubMultiSelect is shared
-        }
-        else {
-            // set AO
-            search.hubSearchResults.setSelectLink(null, model.ir.hubContext, null, true, true, false);
-        }
-    }
-    
-    protected void configContextHubSharedWithSearchResults() {
-        model.getContextHub().setSharedHub(search.hubSearchResults, true);
-    }
-    
-    // DefaultSearch
     
     protected void configTypeNone() {
-        search.getSearchResults().setSelectLink(null, model.ir.hubContext, null, true, true, false); // set hubModel.ao
-        search.getModel().getMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-        // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-        // search.getChoicesMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-        
         if (model.ir.bUseForSearch) {
             search.getSearchResults().setSharedHub(model.getContextHub(), true);
+        }
+        else {
+            search.getSearchResults().setSelectLink(null, model.ir.hubContext, null, true, true, false); // set hubModel.ao
+            search.getModel().getMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
+            // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
+            // search.getChoicesMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
         }
     }
     protected void configTypeOne() {
@@ -107,7 +78,7 @@ public class OAObjectSearchModelIR<T extends OAObject> {
     }
 
     
-    protected void prepareForSelect(final OASelect<T> sel) {
+    protected void prepareForSelect(final OASelect<T> sel, final boolean bSearchHubContext) {
         switch (model.ir.type) {
         case None:
             prepareSelectTypeNone(sel); 
@@ -127,7 +98,7 @@ public class OAObjectSearchModelIR<T extends OAObject> {
         }
 
         Hub<T> hx = null;
-        if (search.type == OAObjectSearchModel.Type.InnerHubContextSearch) {
+        if (bSearchHubContext) {
             hx = model.getContextHub();
         }
         else {

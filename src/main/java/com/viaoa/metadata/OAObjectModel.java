@@ -15,9 +15,6 @@
  */
 package com.viaoa.metadata;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import com.viaoa.filter.OAFilter;
 import com.viaoa.find.OAFinder;
 import com.viaoa.hub.Hub;
@@ -25,12 +22,16 @@ import com.viaoa.hub.HubEvent;
 import com.viaoa.hub.HubListener;
 import com.viaoa.hub.HubListenerAdapter;
 import com.viaoa.hub.copy.HubCopy;
+import com.viaoa.hub.detail.HubRoot;
+import com.viaoa.hub.filter.CustomHubFilter;
+import com.viaoa.hub.filter.HubFilter;
 import com.viaoa.hub.view.HubCombined;
 import com.viaoa.hub.view.HubFlattened;
 import com.viaoa.hub.view.HubGroupBy;
-import com.viaoa.metadata.OAObjectSearchModel.Type;
+import com.viaoa.lang.oa.VString;
 import com.viaoa.oa.OA;
 import com.viaoa.object.OAObject;
+import com.viaoa.path.OAPath;
 import com.viaoa.runtime.OARuntime;
 
 //qqqqqq todo: add hubNewObjectWizard
@@ -72,7 +73,7 @@ import com.viaoa.runtime.OARuntime;
 public class OAObjectModel<T extends OAObject> {
     final OAObjectModelIR<T> ir;
     
-    private Hub<T> hubView; // shared with active hub
+    private Hub<T> hub; // shared with active hub
 
     protected OAObjectSearchModel<T> searchModel;
     private HubListener<T> hlHubContext; 
@@ -80,8 +81,15 @@ public class OAObjectModel<T extends OAObject> {
     protected Hub<T> hubMultiSelect; 
     
     protected OAFinder<?, T> finder; 
+
     
-    protected List<OAObjectSearchModel<T>> alSearchModel;
+    protected static final int Recursive_Root = 0;
+    protected static final int Recursive_Main = 1;
+    protected static final int Recursive_Flattened = 2;
+    protected static final int Recursive_TreeTable = 3;
+    protected static final int Recursive_TreeTableFlattened = 4; //qqqqq not sure this is used
+    static final int Recursive_MaxSize = 5;
+
     
     /**
      * Constant property-name identifier for the singular display-name field. Used
@@ -263,39 +271,56 @@ public class OAObjectModel<T extends OAObject> {
     public OAObjectModel(T obj) {
         this(null, new Hub<T>(obj), (Hub<T>) null);
     }
+    
     public OAObjectModel(Class<T> ctype) {
         this(ctype, new Hub<T>(ctype), (Hub<T>) null);
     }
     public OAObjectModel(Class<T> ctype, boolean bUseForSearch) {
-        this(ctype, null, null, null, null, bUseForSearch);
+        this(ctype, new Hub<T>(ctype), (Hub<T>) null, bUseForSearch);
     }
     
+    
     public OAObjectModel(Class<T> ctype, Hub<T> hubContext) {
-        this(ctype, hubContext, null, (Hub) null, null, false);
+        this(ctype, hubContext, null, (Hub) null, null);
+    }
+    public OAObjectModel(Class<T> ctype, Hub<T> hubContext, boolean bUseForSearch) {
+        this(ctype, hubContext, null, (Hub) null, null, bUseForSearch);
     }
     public OAObjectModel(Class<T> ctype, Hub<T> hubContext, Hub<T> hubChoices) {
-        this(ctype, hubContext, hubChoices, (Hub) null, null, false);
+        this(ctype, hubContext, hubChoices, (Hub) null, null);
     }
+    public OAObjectModel(Class<T> ctype, Hub<T> hubContext, Hub<T> hubChoices, boolean bUseForSearch) {
+        this(ctype, hubContext, hubChoices, (Hub) null, null, bUseForSearch);
+    }
+
     public OAObjectModel(final OAObjectModel<?> modelFrom, final String linkPropertyName) {
-        this(null, null, null, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName, false);
+        this(null, null, null, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
     }
     public OAObjectModel(Class<T> ctype, final OAObjectModel<?> modelFrom, final String linkPropertyName) {
-        this(ctype, null, null, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName, false);
+        this(ctype, null, null, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
     }
     public OAObjectModel(Hub<T> hubChoices, final OAObjectModel<?> modelFrom, final String linkPropertyName) {
-        this(null, null, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName, false);
+        this(null, null, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
     }
     
     public OAObjectModel(Class<T> ctype, Hub<T> hubChoices, final OAObjectModel<?> modelFrom, final String linkPropertyName) {
-        this(ctype, null, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName, false);
+        this(ctype, null, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
     }
     
     public OAObjectModel( Class<T> ctype, Hub<T> hubContext, Hub<T> hubChoices, OAObjectModel<?> modelFrom, String linkPropertyName) {
-        this(ctype, hubContext, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName, false);
+        this(ctype, hubContext, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
     }
     
     public OAObjectModel(Class<T> ctype, final Hub<?> hubFrom, final String linkPropertyName) {
-        this(ctype, null, null, hubFrom, linkPropertyName, false);
+        this(ctype, null, null, hubFrom, linkPropertyName);
+    }
+
+    public OAObjectModel(
+        Class<T> ctype, 
+        Hub<T> hubContext, Hub<T> hubChoices, 
+        final Hub<?> hubFrom, final String linkPropertyName
+    ) {
+        this(ctype, hubContext, hubChoices, hubFrom, linkPropertyName, false);
     }
     
     public OAObjectModel(
@@ -307,6 +332,8 @@ public class OAObjectModel<T extends OAObject> {
         ir = new OAObjectModelIR<>(ctype, hubContext, hubChoices, hubFrom, linkPropertyName, bUseForSearch);
         init();
     }
+
+    
     
     protected void init() {
         // if (isLoading()) return;
@@ -340,7 +367,11 @@ public class OAObjectModel<T extends OAObject> {
     }
 
     public Hub<T> getHub() {
-        return ir.hubContext;
+        if (hub == null) {
+            hub = new Hub<T>(ir.ctype);
+            hub.setSharedHub(ir.hubContext, true);
+        }
+        return hub;
     }
     
     public Hub<T> getMultiSelectHub() {
@@ -366,158 +397,127 @@ public class OAObjectModel<T extends OAObject> {
     }
 
     public boolean getUsesFilters() {
-        return ir.bFiltered;
+        return ir.bUsesFilters;
     }
 
     public boolean getUsesGroupBy() {
-        return ir.bGroupBy;
+        return ir.bUsesGroupBy;
     }
 
     public boolean getUsesRecursive() {
-        return ir.bRecursive;
+        return ir.bUsesRecursive;
     }
 
-    public Hub<T> getViewHub() {
-        if (hubView == null) {
-            hubView = new Hub<T>(ir.ctype);
-            if (ir.bFiltered) hubView.setSharedHub(getFilterShareHub(), true);
-            else if (ir.bGroupBy) hubView.setSharedHub(getGroupByShareHub(), true);
-            else if (ir.bRecursive) hubView.setSharedHub(getRecursiveShareHub(), true);
-            else hubView.setSharedHub(ir.hubContext, true);
-        }
-        return hubView;
+    
+    public void shareContext() {
+        getHub().setSharedHub(getContextHub(), true);
     }
-
-    public Hub<T> getRecursiveShareHub() {
-        if (ir.bRecursive && ir.hubRecursiveShare == null) {
-            ir.hubRecursiveShare = new Hub<T>(ir.ctype);
-            ir.hubRecursiveShare.setSharedHub(getRecursiveRootHub(), true);
-        }
-        return ir.hubRecursiveShare;
+    
+    public void shareRecursiveRoot() {
+        shareRecursive(Recursive_Root);
     }
-
+    public void shareRecursiveMain() {
+        shareRecursive(Recursive_Main);
+    }
+    public void shareRecursiveFlattened() {
+        shareRecursive(Recursive_Flattened);
+    }
+    public void shareRecursiveTreeTable() {
+        shareRecursive(Recursive_TreeTable);
+    }
+    public void shareRecursiveTreeTableFlattened() {
+        shareRecursive(Recursive_TreeTableFlattened);
+    }
+    public void shareRecursive(int pos) {
+        if (!ir.bUsesRecursive) return;
+        getHub().setSharedHub(getRecursiveHub(pos), true); 
+    }
+    
+    
+    public void shareGroupBy(int pos) {
+        if (!ir.bUsesGroupBy) return;
+        getHub().setSharedHub(getGroupByHub(pos));
+    }
+    public void shareFiltered(int pos) {
+        if (!ir.bUsesFilters) return;
+        getHub().setSharedHub(getFilteredHub(pos));
+    }
+    
     public Hub<T> getRecursiveRootHub() {
-        if (!ir.bRecursive) return null;
-        if (ir.hubRecursiveRoot == null) {
-            ir.hubRecursiveRoot = new Hub<T>(ir.ctype);
-            ir.hubRecursiveRoot.setSharedHub(ir.hubContext, true);
-        }
-        return ir.hubRecursiveRoot;
+        return getRecursiveHub(Recursive_Root);
     }
-
     public Hub<T> getRecursiveHub() {
-        if (ir.bRecursive && ir.hubRecursive == null) {
-            ir.hubRecursive = new Hub<T>(ir.ctype);
-            ir.hubRecursive.setSharedHub(getRecursiveRootHub(), true);
-        }
-        return ir.hubRecursive;
+        return getRecursiveHub(Recursive_Main);
     }
-
     public Hub<T> getRecursiveFlattenedHub() {
-        if (!ir.bRecursive) return null;
-        if (ir.hubRecursiveFlat == null) {
-            ir.hubRecursiveFlat = new Hub<T>(ir.ctype);
-            HubFlattened hf = new HubFlattened(ir.hubContext, ir.hubRecursiveFlat);
+        return getRecursiveHub(Recursive_Flattened);
+    }
+    public Hub<T> getRecursiveTreeTableHub() {
+        return getRecursiveHub(Recursive_TreeTable);
+    }
+    public Hub<T> getRecursiveTreeTableFlattenedHub() {
+        return getRecursiveHub(Recursive_TreeTableFlattened);
+    }
+    
+    
+    public Hub<T> getRecursiveHub(int pos) {
+        if (!ir.bUsesRecursive || pos < 0 || pos >= ir.hubRecursives.length) return null;
+        if (ir.hubRecursives[pos] != null) return ir.hubRecursives[pos]; 
+
+        switch (pos) {
+        case Recursive_Root:
+            ir.hubRecursives[Recursive_Root] = new Hub<>(ir.ctype);
+            new HubRoot(ir.hubContext, ir.hubRecursives[Recursive_Root]);
+            break;
+        case Recursive_Main:
+            ir.hubRecursives[Recursive_Main] = new Hub<>(ir.ctype);
+            break;
+        case Recursive_Flattened:
+            ir.hubRecursives[Recursive_Flattened] = new Hub<T>(ir.ctype);
+            HubFlattened hf = new HubFlattened(ir.hubContext, ir.hubRecursives[Recursive_Flattened]);
+            break;
+        case Recursive_TreeTable:
+            ir.hubRecursives[Recursive_TreeTable] = new Hub<>(ir.ctype);
+            break;
+        case Recursive_TreeTableFlattened:
+            ir.hubRecursives[Recursive_TreeTableFlattened] = new Hub<T>(ir.ctype);
+            hf = new HubFlattened(ir.hubContext, ir.hubRecursives[Recursive_TreeTableFlattened]);
+            break;
         }
-        return ir.hubRecursiveFlat;
+        return ir.hubRecursives[pos];
     }
-
-    public void useRecursiveRootHub() {
-        if (!ir.bRecursive) return;
-        getRecursiveShareHub().setSharedHub(getRecursiveRootHub(), true);
-    }
-
-    public void useRecursiveFlattenedHub() {
-        if (!ir.bRecursive) return;
-        getRecursiveShareHub().setSharedHub(getRecursiveFlattenedHub(), true);
-    }
-
-    public Hub<T> getGroupByShareHub() {
-        if (ir.bGroupBy && ir.hubGroupByShare == null) {
-            ir.hubGroupByShare = new Hub<T>(ir.ctype);
-            useGroupByHub(null);
-        }
-        return ir.hubGroupByShare;
-    }
+    
 
     public Hub<T> getGroupByHub(int pos) {
-        if (!ir.bGroupBy || pos < 0 || pos >= ir.hubGroupBys.length) return null;
+        if (!ir.bUsesGroupBy || pos < 0 || pos >= ir.hubGroupBys.length) return null;
 
         if (ir.hubGroupBys[pos] == null) {
             final OA oa = OARuntime.oa(ir.ctype);
             OAObjectInfo oi = oa.info(ir.ctype);
             String[] ss = oi.getGroupByPaths();
-
-            Hub<T> hx = ir.bRecursive ? getRecursiveShareHub() : getContextHub();
-            HubGroupBy<T, ?> hgb = new HubGroupBy<>(hx, ss[pos]);
+            HubGroupBy<T, ?> hgb = new HubGroupBy<>(getContextHub(), ss[pos]);
             ir.hubGroupBys[pos] = hgb;
         }
         return ir.hubGroupBys[pos].getDetailHub();
     }
 
-    public void useGroupByHub(Hub<T> hub) {
-        if (!ir.bGroupBy) return;
-        if (hub == null) {
-            if (ir.bRecursive) getGroupByShareHub().setSharedHub(getRecursiveShareHub(), true);
-            else getGroupByShareHub().setSharedHub(getContextHub(), true);
-        }
-        else {
-            for (HubGroupBy<T, ?> hgb : ir.hubGroupBys) {
-                if (hgb == null) continue;
-                Hub<T> hx = hgb.getDetailHub();
-                if (hx != hub) continue;
-                getGroupByShareHub().setSharedHub(hub, true);
-                break;
-            }
-        }
-    }
-
-    public Hub<?> getGroupedByHub(int pos) {
-        if (!ir.bGroupBy) return null;
+    public Hub<?> getGroupByMasterHub(int pos) {
+        if (!ir.bUsesGroupBy) return null;
         if (ir.hubGroupBys == null || pos < 0 || pos >= ir.hubGroupBys.length) return null;
+        getGroupByHub(pos);
         HubGroupBy<T, ?> hgb = ir.hubGroupBys[pos];
-        if (hgb == null) {
-            getGroupByHub(pos);
-            hgb = ir.hubGroupBys[pos];
-        }
         return hgb.getMasterHub();
     }
 
-    public Hub<T> getHubToFilter() {
-        Hub<T> h = null;
-        if (ir.bGroupBy) h = getGroupByShareHub();
-        else if (ir.bRecursive) h = getRecursiveShareHub();
-        else h = getContextHub();
-        return h;
-    }
 
-    public Hub<T> getFilterShareHub() {
-        if (ir.bFiltered && ir.hubFilterShare == null) {
-            ir.hubFilterShare = new Hub<T>(ir.ctype);
-            useFilterHub(null);
+    public Hub<T> getFilteredHub(int pos) {
+        if (!ir.bUsesFilters || pos < 0 || pos >= ir.hubFiltereds.length) return null;
+        if (ir.hubFiltereds[pos] == null) {
+            ir.hubFiltereds[pos] = new Hub<T>(ir.ctype);
         }
-        return ir.hubFilterShare;
+        return ir.hubFiltereds[pos];
     }
-
-    public Hub<T> getFilterShareHub(int pos) {
-        if (!ir.bFiltered || pos < 0) return null;
-        if (ir.hubFilters == null || pos >= ir.hubFilters.length) return null;
-        return ir.hubFilters[pos];
-    }
-
-    public void useFilterHub(Hub<T> hub) {
-        if (!ir.bFiltered) return;
-        if (hub == null) {
-            getFilterShareHub().setSharedHub(getHubToFilter(), true);
-        }
-        else {
-            for (Hub<T> h : ir.hubFilters) {
-                if (h != hub) continue;
-                getFilterShareHub().setSharedHub(hub, true);
-                break;
-            }
-        }
-    }
+    
 
     public OAFinder<?, T> getFinder() {
         return finder;
@@ -527,8 +527,8 @@ public class OAObjectModel<T extends OAObject> {
     }
     
     
-    public T getViewAO() {
-        return getViewHub().getAO();
+    public T getAO() {
+        return getHub().getAO();
     }
 
     public HubCopy<T> createHubCopy() {
@@ -1177,13 +1177,13 @@ public class OAObjectModel<T extends OAObject> {
     }
 
     public boolean performCallback() {
-        OA oa = OARuntime.oa(getViewHub());
+        OA oa = OARuntime.oa(getHub());
 //qqqqvvvvvvvvvvvvvvvvv need to adjust for O2M2O        
         OALinkInfo li = oa.internal().hubs().detail().getLinkInfoFromDetailToMaster(getContextHub());
         if (li == null) {
-            Hub<?> hx = hubView.getLinkHub(false);
+            Hub<?> hx = hub.getLinkHub(false);
             if (hx == null) return false;
-            String name = oa.internal().hubs().link().getLinkToProperty(hubView);
+            String name = oa.internal().hubs().link().getLinkToProperty(hub);
             oa.internal().objects().rules().onObjectCallbackModel(hx.getObjectClass(), name, this);
         }
         else {
@@ -1234,41 +1234,14 @@ public class OAObjectModel<T extends OAObject> {
         return ir.fromLinkProperty;
     }
 
-    protected OAObjectSearchModel<T> getSearchModel(Type type) {
-        if (alSearchModel == null) {
-            alSearchModel = new ArrayList<>();
-        }
-        else {
-            for (OAObjectSearchModel<T> sm : alSearchModel) {
-                if (sm.type == type) return sm;
-            }
-        }
-        OAObjectSearchModel<T> searchModel = createSearchModel(type);
-        alSearchModel.add(searchModel);
-        return searchModel;
-    }
-
-    protected OAObjectSearchModel<T> createSearchModel(Type type) {
-        OAObjectSearchModel<T> searchModel = new OAObjectSearchModel<>(this, type);
-        return searchModel;
-    }    
-    
-    
     public OAObjectSearchModel<T> getSearchModel() {
-        OAObjectSearchModel<T> searchModel = getSearchModel(OAObjectSearchModel.Type.DefaultSearch);
-        return searchModel;
-    }
-    public OAObjectSearchModel<T> getInnerSearchModel() {
-        OAObjectSearchModel<T> searchModel = getSearchModel(OAObjectSearchModel.Type.InnerHubContextSearch);
-        return searchModel;
-    }
-    public OAObjectSearchModel<T> getSharedSearchModel() { 
-        OAObjectSearchModel<T> searchModel = getSearchModel(OAObjectSearchModel.Type.HubContextSharedWithSearchResults);
+        if (searchModel == null) searchModel = new OAObjectSearchModel<>(this);
         return searchModel;
     }
     
     
-  //vvvvqqqqq needs to remove any other wiring/listeners
+    
+  //vvvvqqqqq wip: needs to remove any other wiring/listeners
     public void close() {
         if (hlHubContext != null) {
             ir.hubContext.removeListener(hlHubContext);
@@ -1281,6 +1254,11 @@ public class OAObjectModel<T extends OAObject> {
     }
     public void setFilter(OAFilter<T> filter) {
         ir.extraFilter = filter;
+    }
+
+    public HubFilter<T> createHubFilter(int filterPos, CustomHubFilter<T> customFilter) {
+        HubFilter<T> hf = new HubFilter(getContextHub(), getFilteredHub(filterPos), customFilter);
+        return hf;
     }
     
 }

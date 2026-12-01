@@ -10,20 +10,22 @@ public class OAObjectSearchModel<T extends OAObject> {
 
     protected Hub<T> hubSearchResults;
 
-    protected final OAObjectSearchModelIR<T> ir;
-    
-    public static enum Type {
-        DefaultSearch,   // based on IR config findings
-        HubContextSharedWithSearchResults,  // model.hubContext.setShared(this.hubSearchResults)
-        InnerHubContextSearch // this.select.hubSearch=model.hubContext 
-    }
+    protected OAObjectSearchModelIR<T> ir;
 
-    protected final Type type;
+    protected Hub<T> hubView; // shared
     
-    protected OAObjectSearchModel(final OAObjectModel<T> model, Type type) {
+    protected OAObjectSearchModel(final OAObjectModel<T> model) {
         this.model = model;
-        this.type = type == null ? Type.DefaultSearch : type;
         ir = new OAObjectSearchModelIR<>(this); 
+    }
+    
+    public Hub<T> getViewHub() {
+        if (hubView == null) {
+            hubView = new Hub<>(model.ir.ctype);
+            if (hubSearchResults != null) hubView.setSharedHub(hubSearchResults);
+            //qqqqqq else ...
+        }
+        return hubView;
     }
     
     public OAObjectModel<T> getModel() {
@@ -33,21 +35,29 @@ public class OAObjectSearchModel<T extends OAObject> {
     public Hub<T> getSearchResults() {
         if (hubSearchResults == null) {
             hubSearchResults = new Hub<T>(model.ir.ctype);
+            if (hubView != null && hubView.getSharedHub() == null) hubView.setSharedHub(hubSearchResults);
         }
         return hubSearchResults;
     }
 
-    public Type getType() {
-        return this.type;
-    }
-    
     public void beforeInput() {
         // hook that is called before search input starts
     }
 
     public void performSearch() {
+        performSearch(false);
+    }
+
+    /**
+     * 
+     * @param bSearchHubContext limit the scope of the search to objects in hubContext only.
+     */
+    public void performSearch(boolean bSearchHubContext) {
+        if (bSearchHubContext && model.ir.bUseForSearch) {
+            bSearchHubContext = false;
+        }
         OASelect<T> sel = getSelect();
-        ir.prepareForSelect(sel);
+        ir.prepareForSelect(sel, bSearchHubContext);
         getSearchResults().select(sel);
     }
     
