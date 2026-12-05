@@ -134,9 +134,9 @@ public final class OARuntime {
 				}
 			};
 			try {
+                hmPackageNameOA.put(pkgName, oa);
 				((OAImpl) oa).initialize();
 				hmPackageNameOAHelper.clear();
-				hmPackageNameOA.put(pkgName, oa);
 			} catch (ClassNotFoundException | IOException e) {
 				RuntimeException ex = new RuntimeException("Could not initialize OA, package name is " + pkgName, e);
 				hmPackageNameOA.remove(pkgName);

@@ -28,14 +28,11 @@ import com.viaoa.hub.filter.HubFilter;
 import com.viaoa.hub.view.HubCombined;
 import com.viaoa.hub.view.HubFlattened;
 import com.viaoa.hub.view.HubGroupBy;
-import com.viaoa.lang.oa.VString;
 import com.viaoa.oa.OA;
 import com.viaoa.object.OAObject;
-import com.viaoa.path.OAPath;
 import com.viaoa.runtime.OARuntime;
 
 //qqqqqq todo: add hubNewObjectWizard
-
 //qqqqqqqqqq have displayName use linkPropertyName qqqqqqqqqqqqqq
 
 /**
@@ -59,7 +56,7 @@ import com.viaoa.runtime.OARuntime;
  *
  * <p>It effectively acts as a “policy object” guiding OA’s generated UI layers.</p>
  */
-//@OAClass (addToCache=false, localOnly=true, useDataSource=false)
+
 /**
  * UI and tooling metadata for an OAObject type.
  * <p>
@@ -73,7 +70,7 @@ import com.viaoa.runtime.OARuntime;
 public class OAObjectModel<T extends OAObject> {
     final OAObjectModelIR<T> ir;
     
-    private Hub<T> hub; // shared with active hub
+    private Hub<T> hub; // shared with active hub (ir.hubContext, groupBy, filter, ete
 
     protected OAObjectSearchModel<T> searchModel;
     private HubListener<T> hlHubContext; 
@@ -82,14 +79,12 @@ public class OAObjectModel<T extends OAObject> {
     
     protected OAFinder<?, T> finder; 
 
-    
     protected static final int Recursive_Root = 0;
     protected static final int Recursive_Main = 1;
     protected static final int Recursive_Flattened = 2;
     protected static final int Recursive_TreeTable = 3;
     protected static final int Recursive_TreeTableFlattened = 4; //qqqqq not sure this is used
     static final int Recursive_MaxSize = 5;
-
     
     /**
      * Constant property-name identifier for the singular display-name field. Used
@@ -279,61 +274,60 @@ public class OAObjectModel<T extends OAObject> {
         this(ctype, new Hub<T>(ctype), (Hub<T>) null, bUseForSearch);
     }
     
-    
     public OAObjectModel(Class<T> ctype, Hub<T> hubContext) {
-        this(ctype, hubContext, null, (Hub) null, null);
+        this(ctype, hubContext, null, (Hub) null, (Hub) null, null);
     }
     public OAObjectModel(Class<T> ctype, Hub<T> hubContext, boolean bUseForSearch) {
-        this(ctype, hubContext, null, (Hub) null, null, bUseForSearch);
+        this(ctype, hubContext, null, (Hub) null, (Hub) null, null, bUseForSearch);
     }
     public OAObjectModel(Class<T> ctype, Hub<T> hubContext, Hub<T> hubChoices) {
-        this(ctype, hubContext, hubChoices, (Hub) null, null);
+        this(ctype, hubContext, hubChoices, (Hub) null, (Hub) null, null);
     }
     public OAObjectModel(Class<T> ctype, Hub<T> hubContext, Hub<T> hubChoices, boolean bUseForSearch) {
-        this(ctype, hubContext, hubChoices, (Hub) null, null, bUseForSearch);
+        this(ctype, hubContext, hubChoices, (Hub) null, (Hub) null, null, bUseForSearch);
     }
 
+    
     public OAObjectModel(final OAObjectModel<?> modelFrom, final String linkPropertyName) {
-        this(null, null, null, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
+        this(null, null, null, modelFrom.getContextHub(), modelFrom.getHub(), linkPropertyName);
     }
     public OAObjectModel(Class<T> ctype, final OAObjectModel<?> modelFrom, final String linkPropertyName) {
-        this(ctype, null, null, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
+        this(ctype, null, null, modelFrom.getContextHub(), modelFrom.getHub(), linkPropertyName);
     }
     public OAObjectModel(Hub<T> hubChoices, final OAObjectModel<?> modelFrom, final String linkPropertyName) {
-        this(null, null, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
+        this(null, null, hubChoices, modelFrom.getContextHub(), modelFrom.getHub(), linkPropertyName);
     }
     
     public OAObjectModel(Class<T> ctype, Hub<T> hubChoices, final OAObjectModel<?> modelFrom, final String linkPropertyName) {
-        this(ctype, null, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
+        this(ctype, null, hubChoices, modelFrom.getContextHub(), modelFrom.getHub(), linkPropertyName);
     }
     
     public OAObjectModel( Class<T> ctype, Hub<T> hubContext, Hub<T> hubChoices, OAObjectModel<?> modelFrom, String linkPropertyName) {
-        this(ctype, hubContext, hubChoices, modelFrom==null?null:modelFrom.getContextHub(), linkPropertyName);
+        this(ctype, hubContext, hubChoices, modelFrom.getContextHub(), modelFrom.getHub(), linkPropertyName);
     }
     
     public OAObjectModel(Class<T> ctype, final Hub<?> hubFrom, final String linkPropertyName) {
-        this(ctype, null, null, hubFrom, linkPropertyName);
+        this(ctype, null, null, hubFrom, hubFrom, linkPropertyName);
     }
 
     public OAObjectModel(
         Class<T> ctype, 
         Hub<T> hubContext, Hub<T> hubChoices, 
-        final Hub<?> hubFrom, final String linkPropertyName
+        final Hub<?> hubContextFrom, final Hub<?> hubFrom, final String linkPropertyName
     ) {
-        this(ctype, hubContext, hubChoices, hubFrom, linkPropertyName, false);
+        this(ctype, hubContext, hubChoices, hubContextFrom, hubFrom, linkPropertyName, false);
     }
     
     public OAObjectModel(
         Class<T> ctype, 
         Hub<T> hubContext, Hub<T> hubChoices, 
-        final Hub<?> hubFrom, final String linkPropertyName,
+        final Hub<?> hubContextFrom, final Hub<?> hubFrom, final String linkPropertyName,
         boolean bUseForSearch
     ) {
-        ir = new OAObjectModelIR<>(ctype, hubContext, hubChoices, hubFrom, linkPropertyName, bUseForSearch);
+        ir = new OAObjectModelIR<>(ctype, hubContext, hubChoices, hubContextFrom, hubFrom, linkPropertyName, bUseForSearch);
         init();
     }
 
-    
     
     protected void init() {
         // if (isLoading()) return;
@@ -373,6 +367,13 @@ public class OAObjectModel<T extends OAObject> {
         }
         return hub;
     }
+
+    // used by OMO
+    /*
+    public Hub<T> getMergedHub() {
+        return ir.hubMerged;
+    }
+    */
     
     public Hub<T> getMultiSelectHub() {
         if (hubMultiSelect == null) {
@@ -407,7 +408,6 @@ public class OAObjectModel<T extends OAObject> {
     public boolean getUsesRecursive() {
         return ir.bUsesRecursive;
     }
-
     
     public void shareContext() {
         getHub().setSharedHub(getContextHub(), true);
@@ -433,7 +433,6 @@ public class OAObjectModel<T extends OAObject> {
         getHub().setSharedHub(getRecursiveHub(pos), true); 
     }
     
-    
     public void shareGroupBy(int pos) {
         if (!ir.bUsesGroupBy) return;
         getHub().setSharedHub(getGroupByHub(pos));
@@ -458,7 +457,6 @@ public class OAObjectModel<T extends OAObject> {
     public Hub<T> getRecursiveTreeTableFlattenedHub() {
         return getRecursiveHub(Recursive_TreeTableFlattened);
     }
-    
     
     public Hub<T> getRecursiveHub(int pos) {
         if (!ir.bUsesRecursive || pos < 0 || pos >= ir.hubRecursives.length) return null;
@@ -487,7 +485,6 @@ public class OAObjectModel<T extends OAObject> {
         return ir.hubRecursives[pos];
     }
     
-
     public Hub<T> getGroupByHub(int pos) {
         if (!ir.bUsesGroupBy || pos < 0 || pos >= ir.hubGroupBys.length) return null;
 
@@ -509,7 +506,6 @@ public class OAObjectModel<T extends OAObject> {
         return hgb.getMasterHub();
     }
 
-
     public Hub<T> getFilteredHub(int pos) {
         if (!ir.bUsesFilters || pos < 0 || pos >= ir.hubFiltereds.length) return null;
         if (ir.hubFiltereds[pos] == null) {
@@ -517,7 +513,6 @@ public class OAObjectModel<T extends OAObject> {
         }
         return ir.hubFiltereds[pos];
     }
-    
 
     public OAFinder<?, T> getFinder() {
         return finder;
@@ -525,7 +520,6 @@ public class OAObjectModel<T extends OAObject> {
     public <F extends OAObject> void setFinder(OAFinder<F, T> finder) {
         this.finder = finder;
     }
-    
     
     public T getAO() {
         return getHub().getAO();
@@ -1228,7 +1222,7 @@ public class OAObjectModel<T extends OAObject> {
     }
 
     public Hub<?> getFromHub() {
-        return ir.hubFrom;
+        return ir.fromHub;
     }
     public String getFromLinkProperty() {
         return ir.fromLinkProperty;
@@ -1238,7 +1232,6 @@ public class OAObjectModel<T extends OAObject> {
         if (searchModel == null) searchModel = new OAObjectSearchModel<>(this);
         return searchModel;
     }
-    
     
     
   //vvvvqqqqq wip: needs to remove any other wiring/listeners

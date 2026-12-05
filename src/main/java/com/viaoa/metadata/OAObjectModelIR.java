@@ -5,7 +5,6 @@ import com.viaoa.filter.OAAndFilter;
 import com.viaoa.filter.OAEqualPathFilter;
 import com.viaoa.filter.OAFilter;
 import com.viaoa.hub.Hub;
-import com.viaoa.hub.detail.HubRoot;
 import com.viaoa.hub.merge.HubMerger;
 import com.viaoa.hub.view.HubCombined;
 import com.viaoa.hub.view.HubGroupBy;
@@ -14,16 +13,14 @@ import com.viaoa.oa.OA;
 import com.viaoa.object.OAObject;
 import com.viaoa.runtime.OARuntime;
 
-//qqqqqqqqqqqqqqqqqqqq COntext ONE or MANY decides Select,Add qqqqqqqqqqq
-//qqqqqqq add OAFinder    
-
-
 public class OAObjectModelIR<T extends OAObject> {
     protected Class<T> ctype;
-    protected Hub<T> hubContext;
+    protected Hub<T> hubContext; // original hub
     protected Hub<T> hubChoices;  
+    // protected Hub<T> hubMerged;
 
-    protected Hub<?> hubFrom;
+    protected Hub<?> fromHubContext;
+    protected Hub<?> fromHub;
     protected String fromLinkProperty;
     
     protected OA oaFrom;
@@ -64,12 +61,12 @@ public class OAObjectModelIR<T extends OAObject> {
         None,
         
         /*
-        hubContext is detail hub, hubChoices is for selecting and linked to hubFrom.linkProp
+        hubContext is detail hub, hubChoices is for selecting and linked to hubContextFrom.linkProp
          */
         One,    
         
         /*
-        based on hubFrom.hubMaster and hubFrom isLinkObjectFor
+        based on hubContextFrom.hubMaster and hubContextFrom isLinkObjectFor
         HubContext will be many Hub, hubFrom will automatch (OMO linkProperty)
         HubChoices 
          */
@@ -87,21 +84,21 @@ public class OAObjectModelIR<T extends OAObject> {
     }
     protected Type type;
     
-    
     public OAObjectModelIR(
         Class<T> ctype, 
         Hub<T> hubContext, Hub<T> hubChoices, 
-        final Hub<?> hubFrom, final String linkPropertyName, boolean bUseForSearch
+        final Hub<?> fromHubContext, final Hub<?> fromHub, final String linkPropertyName, 
+        boolean bUseForSearch
     ) {
         this.ctype = ctype;
         this.hubContext = hubContext;
         this.hubChoices = hubChoices;
-        this.hubFrom = hubFrom;
+        this.fromHubContext = fromHubContext;
+        this.fromHub = fromHub;
         this.fromLinkProperty = linkPropertyName;
         this.bUseForSearch = bUseForSearch;
         config();
     }
-
 
     protected void config() {
         configType();
@@ -128,15 +125,10 @@ public class OAObjectModelIR<T extends OAObject> {
         configAdoptWhere();
     }
 
-
     protected void configType() {
-
         if (bUseForSearch && hubContext != null) {
             Hub<T> h = hubContext;
             if (h.getLinkHub(true) != null || h.getMasterHub() != null) {
-                bUseForSearch = false;
-            }
-            else if (h.getSharedHub() != null) {
                 bUseForSearch = false;
             }
             else if (h.getSelectLink() != null) {
@@ -144,13 +136,12 @@ public class OAObjectModelIR<T extends OAObject> {
             }
         }
         
-        
         if (ctype == null) {
             if (hubContext != null) ctype = hubContext.getObjectClass();
             if (ctype == null) {
                 if (hubChoices != null) ctype = hubChoices.getObjectClass();
-                if (ctype == null && hubFrom != null && OAStr.isNotEmpty(fromLinkProperty)) {
-                    Class<? extends OAObject> ct = hubFrom.getObjectClass();
+                if (ctype == null && fromHubContext != null && OAStr.isNotEmpty(fromLinkProperty)) {
+                    Class<? extends OAObject> ct = fromHubContext.getObjectClass();
                     if (ct != null) {
                         OA oa = OARuntime.oa(ct);
                         OALinkInfo li = oa.info(ct).getLinkInfo(fromLinkProperty);
@@ -163,13 +154,13 @@ public class OAObjectModelIR<T extends OAObject> {
             throw new IllegalArgumentException("ctype cant be determined");
         }
         
-        if (hubFrom != null && OAStr.isNotEmpty(fromLinkProperty)) {
-            oaFrom = OARuntime.oa(hubFrom);
-            oiFrom = oaFrom.info(hubFrom);
+        if (fromHubContext != null && OAStr.isNotEmpty(fromLinkProperty)) {
+            oaFrom = OARuntime.oa(fromHubContext);
+            oiFrom = oaFrom.info(fromHubContext);
             liFrom = oiFrom.getLinkInfo(fromLinkProperty);
             
             if (liFrom == null) {
-                throw new IllegalArgumentException("Hub fromLinkProperty is invalid, hubFrom="+hubFrom+", fromLinkProperty="+fromLinkProperty);
+                throw new IllegalArgumentException("Hub fromLinkProperty is invalid, hubContextFrom="+fromHubContext+", fromLinkProperty="+fromLinkProperty);
             }
             if (!liFrom.getToClass().equals(ctype)) {
                 throw new IllegalArgumentException("Hub fromLinkProperty.class does not match ctype");
@@ -184,7 +175,7 @@ public class OAObjectModelIR<T extends OAObject> {
             }
             Hub<?> hubMaster = hubContext.getMasterHub();
             if (hubMaster != null) {
-                hubFrom = hubMaster;
+                fromHubContext = fromHub = hubMaster;
                 oaFrom = OARuntime.oa(hubMaster);
                 oiFrom = oaFrom.info(hubMaster);
                 liFrom = oaFrom.internal().hubs().detail().getLinkInfoFromMasterToDetail(hubContext);
@@ -211,24 +202,17 @@ public class OAObjectModelIR<T extends OAObject> {
         }
         else if (liFrom.getType() == OALinkInfo.TYPE_ONE) {
             // check OMO                
-            Hub<?> hubMaster = hubFrom.getMasterHub();
-            if (hubMaster != null && hubFrom.isLinkObjectFor(liFrom.getName())) {
-                type = Type.OMO;
-                if (hubContext != null &&  hubContext.getMasterHub() != null) {
-                    throw new IllegalArgumentException("hubContext cant be detail for OMO");
+            Hub<?> hubMaster = fromHubContext.getMasterHub();
+            if (hubMaster != null && fromHubContext.isLinkObjectFor(liFrom.getName())) type = Type.OMO;
+            else type = Type.One;
+            Hub<T> hubx = fromHub.getDetailHub(fromLinkProperty);
+            if (hubContext != null) {
+                if (!oaFrom.internal().hubs().share().isUsingSameSharedHub(hubx, hubContext)) {
+                    throw new IllegalArgumentException("hubFrom.detail and hubContext are not the same");
                 }
             }
             else {
-                type = Type.One;
-                Hub<T> hubx = hubFrom.getDetailHub(fromLinkProperty);
-                if (hubContext != null) {
-                    if (!oaFrom.internal().hubs().share().isUsingSameSharedHub(hubx, hubContext)) {
-                        throw new IllegalArgumentException("hubFrom.detail and hubContext are not the same");
-                    }
-                }
-                else {
-                    hubContext = hubx;
-                }
+                hubContext = hubx;
             }
         }
         else { // Many
@@ -237,7 +221,7 @@ public class OAObjectModelIR<T extends OAObject> {
             }
             else {
                 type = Type.Many;
-                Hub<T> hubx = hubFrom.getDetailHub(fromLinkProperty);
+                Hub<T> hubx = fromHub.getDetailHub(fromLinkProperty);
                 if (hubContext != null) {
                     if (!oaFrom.internal().hubs().share().isUsingSameSharedHub(hubx, hubContext)) {
                         throw new IllegalArgumentException("hubFrom.detail and hubContext are not the same");
@@ -264,16 +248,17 @@ public class OAObjectModelIR<T extends OAObject> {
             Hub<T> hubCombined = new Hub<>(ctype);
             new HubCombined(hubCombined, hubChoices, hubContext);
             hubChoices = hubCombined;
-            hubChoices.setLinkHub(hubFrom, fromLinkProperty);
+            hubChoices.setLinkHub(fromHub, fromLinkProperty);
         }
         configExtraFilterAndWhereQuery();
     }
 
     protected void configTypeOMO() {
-        OALinkInfo lix = oaFrom.internal().hubs().detail().getLinkInfoFromMasterObjectToDetail(hubFrom);
+        OALinkInfo lix = oaFrom.internal().hubs().detail().getLinkInfoFromMasterObjectToDetail(fromHubContext);
         String pp = lix.getName() + "." + liFrom.getName();
-        if (hubContext == null) hubContext = new Hub<T>(ctype);
-        new HubMerger(hubFrom.getMasterHub(), hubContext, pp);
+        
+        // hubMerged = new Hub<T>(ctype);
+        // new HubMerger(hubFrom.getMasterHub(), hubMerged, pp);
         
         configSelectFromHub();
         if (hubSelectFrom != null) {
@@ -306,7 +291,7 @@ public class OAObjectModelIR<T extends OAObject> {
 
     protected void configTypeManyPrivate() {
         if (hubContext == null) hubContext = new Hub<T>(ctype);
-        this.hubSelectWhere = hubFrom;
+        this.hubSelectWhere = fromHub;
         this.selectWhereHubPath = fromLinkProperty;
         configExtraFilterAndWhereQuery();
     }
@@ -317,7 +302,7 @@ public class OAObjectModelIR<T extends OAObject> {
             if (OAStr.isEmpty(s)) s = liFrom.getMergerPath();
             if (OAStr.isNotEmpty(s)) {
                 hubSelectFrom = new Hub<>(ctype);
-                new HubMerger(hubFrom, hubSelectFrom, s, false);
+                new HubMerger(fromHub, hubSelectFrom, s, false);
             }
         }        
     }
@@ -331,7 +316,7 @@ public class OAObjectModelIR<T extends OAObject> {
         if (liRev != null) {
             String path2 = liRev.getEqualPath();
             if (OAStr.isNotEmpty(path) || OAStr.isNotEmpty(path2)) {
-                OAEqualPathFilter filterEqualPath = new OAEqualPathFilter(hubFrom, path, path2);
+                OAEqualPathFilter filterEqualPath = new OAEqualPathFilter(fromHub, path, path2);
                 if (filter == null) filter = filterEqualPath;
                 else filter = new OAAndFilter(filter, filterEqualPath);
                 extraFilter = filter;
@@ -395,7 +380,7 @@ public class OAObjectModelIR<T extends OAObject> {
             if (hubMaster == null) {
                 // might be O2M2O, which does not have a hubMaster (hubModel created using HubMerger from hubMaster)
                 // example:  Order 1->M OrderContact M->1 Contact
-                hubMaster = hubFrom;
+                hubMaster = fromHubContext;
                 if (hubMaster != null) {
                     liMasterToDetail = oa.info(hubMaster).getLinkInfo(fromLinkProperty);
                 }
@@ -414,9 +399,5 @@ public class OAObjectModelIR<T extends OAObject> {
 //                model.ir.oa.internal().hubs().select().adoptWhereHub(search.getSearchResults(), liMasterToDetail.getName(), hubMaster);
             }
         }        
-
     }
-    
-    
- 
 }

@@ -48,33 +48,33 @@ public class OAObjectSearchModelIR<T extends OAObject> {
             search.getSearchResults().setSharedHub(model.getContextHub(), true);
         }
         else {
-            search.getSearchResults().setSelectLink(null, model.ir.hubContext, null, true, true, false); // set hubModel.ao
-            search.getModel().getMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-            // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-            // search.getChoicesMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
+            search.getSearchResults().setSelectLink(null, model.getHub(), null, true, true, false); // set hubContext.ao
+            search.getModel().getMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
+            // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
+            // search.getChoicesMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
         }
     }
     protected void configTypeOne() {
         Hub<T> hx = model.getChoicesHub();
         if (hx != null && hx.getLinkHub(true) == null) hx = null;
         
-        if (hx != null) search.getSearchResults().setSelectLink(null, model.ir.hubContext, null, true, true, false); // set hubModel.ao
-        else search.getSearchResults().setSelectLink(null, model.ir.hubFrom, model.ir.fromLinkProperty, true, true, false); // hubMaster.ao.ref
+        if (hx != null) search.getSearchResults().setSelectLink(null, model.getHub(), null, true, true, false); // set hubModel.ao
+        else search.getSearchResults().setSelectLink(null, model.ir.fromHub, model.ir.fromLinkProperty, true, true, false); // hubMaster.ao.ref
     }
     protected void configTypeOMO() {
-        search.getModel().getMultiSelectHub().setSelectLink(null, model.ir.hubFrom, model.ir.fromLinkProperty, false, false, false);
+        search.getModel().getMultiSelectHub().setSelectLink(null, model.ir.fromHub, model.ir.fromLinkProperty, false, false, false);
         // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.ir.hubFrom, model.ir.fromLinkProperty, false, false, false);
         // search.getChoicesMultiSelectHub().setSelectLink(null, model.ir.hubFrom, model.ir.fromLinkProperty, false, false, false);
     }
     protected void configTypeMany() {
-        search.getModel().getMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-        // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-        // search.getChoicesMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
+        search.getModel().getMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
+        // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
+        // search.getChoicesMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
     }
     protected void configTypeManyPrivate() {
-        search.getModel().getMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-        // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
-        // search.getChoicesMultiSelectHub().setSelectLink(null, model.ir.hubContext, null, false, false, false);
+        search.getModel().getMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
+        // search.getSearchResultsMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
+        // search.getChoicesMultiSelectHub().setSelectLink(null, model.getHub(), null, false, false, false);
     }
 
     
